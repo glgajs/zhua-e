@@ -193,15 +193,48 @@ function drawItem(o,x,y,size,angle,shadow=true){
   at(x,y,size,angle);c.drawImage(shadow?image.shaded:image.art,-200,-200);end()
 }
 function backdrop(){
-  c.drawImage(atlas,0,0);
-  // Replace the photographed contents with an empty cast-iron bowl.
+  // Keep only the courtyard and the tray outside the rim.
+  const exterior=new Path2D();
+  exterior.rect(0,0,1206,2622);
+  exterior.moveTo(CX+616,CY);
+  exterior.ellipse(CX,CY,616,627,0,0,TAU);
+  c.save();c.clip(exterior,'evenodd');c.drawImage(atlas,0,0);c.restore();
+  // A small ceramic bowl of garlic on the table.
+  const rng=seeded(513);
+  at(80,223);
+  oval(5,22,141,127,'#41231169');
+  oval(0,0,139,123,grad(-123,123,'#736d61','#24211f','#544e47'));
+  oval(0,-4,132,115,rad(12,16,137,'#ffffed','#f7f1df','#c5b59d'),'#fff5de',4);
+  for(const [x,y,a] of [[-67,15,-1.3],[-41,-38,.8],[27,-47,2.1],[58,18,-.1],[5,15,1.1],[-38,55,-1.7],[28,66,2]]){
+    at(x,y,1,a);
+    oval(3,5,26,39,'#876c4644');
+    path('M0 -43 Q35 -20 25 20 Q17 43 -13 35 Q-38 25 -17 1 Q-1 -24 0 -43',
+      rad(-10,0,48,'#fffef2','#fffada','#d9c4a0'));
+    path('M-10 8 Q0 2 3 -15',null,'#fffef5',4);end()
+  }
+  end();
+  // Continue the courtyard above the bucket, including its curved rim.
+  c.save();
+  c.clip(new Path2D('M820 185 H1206 V328 Q1050 260 954 330 L820 313Z'));
+  c.drawImage(atlas,820,43,386,146,820,185,386,146);
+  path('M870 410 C936 265 1062 218 1229 293',null,'#fff6cb',24);
+  path('M888 420 C943 276 1070 244 1237 326',null,'#631c13',14);
+  path('M884 440 C952 287 1080 249 1237 335 V456Z',grad(278,382,'#e4231c','#f5493c','#d62c26'));
+  path('M905 414 C966 275 1104 269 1239 349',null,'#ff9f93',6);
+  c.restore();
+  // The playable surface has no photo texture, even when every item is airborne.
   at(CX,CY);
-  c.scale(1,1.023);
-  const g=c.createRadialGradient(-16,-20,80,0,0,613);
-  for(let [u,v] of [[0,'#29282b'],[.55,'#201f21'],[.82,'#2a292c'],[.94,'#303033'],[1,'#414143']])g.addColorStop(u,v);
-  dot(0,0,609,g);
-  const gr=grad(-602,565,'#05050a00','#06050640','#ffffff23');
-  dot(0,0,610,gr);
+  c.scale(1,1.018);
+  dot(0,0,620,grad(-620,620,'#838281','#39393b','#8c8a8a'));
+  const g=c.createRadialGradient(-12,26,0,0,0,615);
+  for(const [u,v] of [[0,'#434344'],[.42,'#343436'],[.68,'#252527'],[.84,'#1b1b1e'],[.97,'#343437'],[1,'#525255']])g.addColorStop(u,v);
+  dot(0,0,615,g);
+  dot(0,0,615,grad(-610,610,'#07070960','#0000000a','#f6f6ff24'));
+  for(let n=0;n<18000;n++){
+    const a=TAU*rng(),r=Math.sqrt(rng())*612;
+    c.fillStyle=rng()<.5?'#ffffff0a':'#0000001a';
+    c.fillRect(Math.cos(a)*r,Math.sin(a)*r,1+rng()*2,1+rng())
+  }
   end()
 }
 
@@ -217,7 +250,7 @@ const topLayer=[
 ];
 const levels=[[16,42,600],[18,54,570],[20,66,540],[20,78,510],[20,90,480],[20,100,450]];
 let mode,level,board,tray,held,flies,stock,sets,started,time,shakeTime,hint,hintTime,particles,hover,gesture;
-let shakeLength=0,swipeCount=0;
+let shakeLength=0,swipeCount=0,tossX=0,tossY=0;
 let sound=true,audio;
 try{sound=localStorage.getItem('wok-audio')!=='0'}catch{}
 function tone(freq,len=.12,wait=0){
@@ -264,6 +297,7 @@ function start(n,ready=false){
   }
 }
 function hit(x,y){
+  if(((x-CX)/613)**2+((y-CY)/624)**2>1)return;
   for(let i=board.length-1;i>=0;i--){
     const o=board[i],dx=x-o.x,dy=y-o.y;
     if(dx*dx+dy*dy>42000*o.s*o.s)continue;
@@ -323,23 +357,21 @@ function power(i){
 // Toss along a swipe. The bowl's sloped sides redirect momentum toward the centre.
 function toss(dx,dy,all=false){
   if(!board.length)return;
-  const len=Math.hypot(dx,dy),nx=all?0:dx/len,ny=all?0:dy/len;
-  const strength=all?1700:Math.min(1650,550+len*1.7);
+  const len=Math.hypot(dx,dy);
+  tossX=all?0:dx/len;tossY=all?-1:dy/len;
+  const strength=all?1700:Math.min(1420,540+len*1.45);
   const depth=board.length;
-  const cut=Math.max(0,depth-(all?depth:Math.ceil(rand(37,65))));
   const lastTop=board[depth-1];
-  for(let i=cut;i<depth;i++){
-    const o=board[i],speed=rand(.42,1)*strength;
-    const offset=all?1:.48;
-    o.vx=speed*(nx+rand(-offset,offset))+(CX-o.x)*.73;
-    o.vy=speed*(ny+rand(-offset,offset))+(CY-o.y)*.73;
+  // Launch all layers, then let the uppermost pieces exchange places as they fall.
+  for(let i=0;i<depth;i++){
+    const o=board[i],speed=rand(.45,1)*strength;
+    const offset=all?1:.75;
+    o.vx=speed*(tossX*.32+rand(-offset,offset))+(CX-o.x)*.35;
+    o.vy=speed*(tossY*.32+rand(-offset,offset))+(CY-o.y)*.35;
     o.vz=rand(290,950);o.turn=rand(-4,4);
     o.order=i+rand(-29,29)+o.vz*.027
   }
-  const moving=board.splice(cut);
-  if(all)mix(moving);else moving.sort((a,b)=>a.order-b.order);
-  board.push(...moving);
-  // Make sure the still life can be turned over even with few ingredients left.
+  if(all)mix(board);else board.sort((a,b)=>a.order-b.order);
   if(depth>1&&board[depth-1]===lastTop){
     [board[depth-1],board[depth-2]]=[board[depth-2],board[depth-1]]
   }
@@ -379,7 +411,7 @@ function drift(ms){
   }
 }
 function update(ms){
-  if(mode==='pause'||mode==='help')return;
+  if(mode==='pause')return;
   for(const p of particles){p.age+=ms;p.x+=p.vx*ms/1000;p.y+=p.vy*ms/1000;p.vy+=ms*1.85}
   particles=particles.filter(p=>p.age<650);
   if(mode!=='play')return;
@@ -414,10 +446,7 @@ function resize(){
     width:650*scale+'px',height:184*scale+'px'});
   background=surface(W,H,dpr,()=>{
     if(ox>0||oy>0){
-      c.filter='blur(28px)';
-      const k=Math.max(W/1206,H/2622)*1.3;
-      c.drawImage(atlas,(W-k*1206)/2,(H-k*2622)/2,1206*k,2622*k);
-      c.filter='none';box(0,0,W,H,0,'#24130466')
+      box(0,0,W,H,0,grad(0,H,'#98704b','#563924','#33251f','#785137'))
     }
     at(ox,oy,scale);
     c.drawImage(scenery,0,0,1206,310,0,headerOffset,1206,310);
@@ -431,7 +460,6 @@ function controls(){
   at(0,headerOffset);
   box(526,148,246,110,35,'#38271efd');
   txt(timer(),649,205,86,time<=30000?'#ffb46b':'white','#160f08',10);
-  if(!sound)path('M848 289 L920 207',null,'#fcd675',12);
   end();
   if(held.length){
     box(298,holdY-91,610,182,57,'#392519bd','#ffe6b6',8);
@@ -463,11 +491,11 @@ function modal(){
     button(1640,begin.textContent);
     return
   }
-  const won=mode==='win',last=level===levels.length-1,paused=mode==='pause'||mode==='help';
+  const won=mode==='win',last=level===levels.length-1,paused=mode==='pause';
   box(91,779,1024,1150,95,'#864624','#542916',12);
   box(91,762,1024,1146,95,grad(760,1650,'#fff8df','#ffdfaa'),'#ca8744',12);
   drawItem({k:0,view:0},603,772,1.06,-.08);
-  const title=mode==='help'?'翻锅玩法':paused?'歇一会儿':won?(last?'厨神出师啦！':'这一锅清空啦！'):mode==='full'?'收集槽满了':'开饭时间到';
+  const title=paused?'歇一会儿':won?(last?'厨神出师啦！':'这一锅清空啦！'):mode==='full'?'收集槽满了':'开饭时间到';
   txt(title,CX,1000,86,brown);
   txt('第 '+(level+1)+' 关   ·   已消除 '+sets+' / '+levels[level][1]+' 组',CX,1140,53,'#9a5327');
   let lines=paused?['点击食材，集齐三个相同的就消除','上下滑动颠锅，翻找被盖住的食材','移出可暂存前三件，点它们可取回','凑齐会自动补齐最后选中的食材']:won?['还剩 '+timer(),'这一关共翻锅 '+swipeCount+' 次']:['七格放满前，优先凑齐一组','滑动颠锅可以翻出底层的食材'];
@@ -479,15 +507,26 @@ function render(){
   c.setTransform(dpr,0,0,dpr,0,0);
   c.drawImage(background,0,0,W,H);
   at(ox,oy,scale);
-  const tremor=shakeTime?shakeTime/shakeLength:0;
-  at(Math.sin(tremor*16)*tremor*16,-tremor*18);
+  // As the cook tips the wok, gather the pile against its curved far wall.
+  // The displacement vanishes exactly when picking is re-enabled.
+  const phase=shakeTime?1-shakeTime/shakeLength:1;
+  const lift=shakeTime?Math.sin(PI*Math.pow(phase,.78))**1.45:0;
+  c.save();
+  const rim=new Path2D();rim.ellipse(CX,CY,613,624,0,0,TAU);c.clip(rim);
   for(let i=0;i<board.length;i++){
-    const o=board[i],jump=o.z||0;
-    const s=o.s*(1+jump*.00065)*(hover===o?1.038:1);
-    drawItem(o,o.x,o.y-jump*.63,s,o.a);
-    if(i===board.length-28||i===board.length-56){
-      at(CX,CY);dot(0,0,608,rad(0,0,608,'#200c003c','#250b003d','#1a0c0000'));end()
+    const o=board[i],jump=o.z;
+    let x=o.x,y=o.y;
+    if(lift){
+      const dx=x-CX,dy=y-CY;
+      const across=(dy*tossX-dx*tossY)*.93;
+      const along=dx*tossX+dy*tossY;
+      const wall=Math.sqrt(Math.max(0,465*465-across*across));
+      const push=wall*(.64+.34*along/468);
+      x+=(push*tossX-across*tossY-dx)*lift;
+      y+=(push*tossY+across*tossX-dy)*lift-jump*.52;
     }
+    const s=o.s*(1+jump*.00065)*(hover===o?1.038:1);
+    drawItem(o,x,y,s,o.a);
   }
   end();controls();
   for(const {o,target,age,x,y,s} of flies){
@@ -511,15 +550,8 @@ function locate(x,y){
   if(!mode||mode==='ready')return;
   if(mode!=='play'){
     if(Math.abs(x-603)<330&&Math.abs(y-1640)<90)return 'main';
-    if((mode==='pause'||mode==='help'||mode==='win'||level>0)&&Math.abs(x-603)<260&&Math.abs(y-1823)<65)return 'reset';
+    if((mode==='pause'||mode==='win'||level>0)&&Math.abs(x-603)<260&&Math.abs(y-1823)<65)return 'reset';
     return
-  }
-  const hy=y-headerOffset;
-  if(Math.abs(x-103)<90&&Math.abs(hy-201)<90)return 'pause';
-  if(Math.abs(hy-251)<73){
-    if(Math.abs(x-882)<59)return 'volume';
-    if(Math.abs(x-1010)<57)return 'help';
-    if(Math.abs(x-1125)<58)return 'fullscreen'
   }
   if(flies.length||shakeTime)return;
   if(Math.abs(y-holdY)<99){
@@ -532,7 +564,7 @@ function locate(x,y){
 }
 function pause(){
   if(mode==='play')mode='pause';
-  else if(mode==='pause'||mode==='help')mode='play';
+  else if(mode==='pause')mode='play';
   hover=gesture=null
 }
 function fullscreen(){
@@ -542,15 +574,8 @@ function fullscreen(){
 }
 function act(action){
   if(!mode||mode==='ready'||action===undefined)return;
-  if(action==='volume'){
-    sound=!sound;
-    try{localStorage.setItem('wok-audio',sound?'1':'0')}catch{}
-    say(sound?'音效已打开':'音效已关闭');tone(520)
-  }else if(action==='pause')pause();
-  else if(action==='help'){mode='help';gesture=null}
-  else if(action==='fullscreen')fullscreen();
-  else if(action==='main'){
-    if(mode==='pause'||mode==='help')pause();else start(mode==='win'?(level+1)%levels.length:level)
+  if(action==='main'){
+    if(mode==='pause')pause();else start(mode==='win'?(level+1)%levels.length:level)
   }else if(action==='reset')start(mode==='timeout'||mode==='full'?0:level);
   else if(typeof action==='number')power(action);
   else collect([action]);
